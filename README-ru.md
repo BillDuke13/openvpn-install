@@ -52,7 +52,7 @@ sudo bash openvpn.sh --auto
 > [!TIP]
 > При желании вы можете установить [WireGuard](https://github.com/hwdsl2/wireguard-install/blob/master/README-ru.md), [IPsec VPN](https://github.com/hwdsl2/setup-ipsec-vpn/blob/master/README-ru.md) и/или [Headscale](https://github.com/hwdsl2/headscale-install/blob/main/README-ru.md) на тот же сервер.
 
-Для серверов с внешним файрволом (например, [EC2](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-security-groups.html)/[GCE](https://cloud.google.com/firewall/docs/firewalls)) откройте UDP-порт 1194 для VPN.
+Для серверов с внешним файрволом (например, [EC2](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-security-groups.html)/[GCE](https://cloud.google.com/firewall/docs/firewalls)) откройте TCP-порт 443 для VPN.
 
 **Вариант 2:** Интерактивная установка с пользовательскими параметрами.
 
@@ -109,7 +109,7 @@ sudo bash openvpn.sh
 sudo bash openvpn.sh <<ANSWERS
 n
 1
-1194
+443
 2
 client
 y
@@ -141,8 +141,8 @@ Options:
   --auto                         автоматически установить OpenVPN с параметрами по умолчанию или пользовательскими параметрами
   --listenaddr [IPv4 address]    IPv4-адрес, на котором OpenVPN будет принимать запросы
   --serveraddr [DNS name or IP]  адрес сервера, должен быть полным доменным именем (FQDN) или IPv4-адресом
-  --proto [TCP or UDP]           протокол для OpenVPN (TCP или UDP, по умолчанию: UDP)
-  --port [number]                порт для OpenVPN (1–65535, по умолчанию: 1194)
+  --proto [TCP or UDP]           протокол для OpenVPN (TCP или UDP, по умолчанию: TCP)
+  --port [number]                порт для OpenVPN (1–65535, по умолчанию: 443 для TCP, 1194 для UDP)
   --clientname [client name]     имя первого клиента OpenVPN (по умолчанию: client)
   --dns1 [DNS server IP]         основной DNS-сервер для клиентов (по умолчанию: Google Public DNS)
   --dns2 [DNS server IP]         резервный DNS-сервер для клиентов

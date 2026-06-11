@@ -153,6 +153,80 @@ set_client_name() {
 	client=$(sed 's/[^0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-]/_/g' <<< "$unsanitized_client")
 }
 
+get_default_protocol() {
+	echo tcp
+}
+
+get_default_port() {
+	case "$1" in
+		tcp)
+			echo 443
+			;;
+		udp)
+			echo 1194
+			;;
+		*)
+			exiterr "Invalid protocol. Must be TCP or UDP."
+			;;
+	esac
+}
+
+get_selected_protocol() {
+	[ -n "$server_proto" ] && echo "$server_proto" || get_default_protocol
+}
+
+get_selected_port() {
+	[ -n "$server_port" ] && echo "$server_port" || get_default_port "$1"
+}
+
+get_protocol_text() {
+	case "$1" in
+		tcp)
+			echo TCP
+			;;
+		udp)
+			echo UDP
+			;;
+	esac
+}
+
+port_is_in_use() {
+	local check_protocol="$1"
+	local check_port="$2"
+	local socket_list
+
+	if hash ss 2>/dev/null; then
+		if [ "$check_protocol" = "tcp" ]; then
+			socket_list=$(ss -H -ltn 2>/dev/null)
+		else
+			socket_list=$(ss -H -lun 2>/dev/null)
+		fi
+	elif hash netstat 2>/dev/null; then
+		if [ "$check_protocol" = "tcp" ]; then
+			socket_list=$(netstat -ltn 2>/dev/null)
+		else
+			socket_list=$(netstat -lnu 2>/dev/null)
+		fi
+	else
+		return 1
+	fi
+
+	awk -v check_port="$check_port" '$4 ~ "(^|[^0-9])" check_port "$" { found=1 } END { exit found ? 0 : 1 }' <<< "$socket_list"
+}
+
+check_port_available() {
+	local proto_text
+	proto_text=$(get_protocol_text "$protocol")
+	if port_is_in_use "$protocol" "$port"; then
+		if [ "$auto" = 0 ]; then
+			echo "Port $proto_text/$port is already in use. Choose another port."
+			return 1
+		fi
+		exiterr "Port $proto_text/$port is already in use. Specify a different --port."
+	fi
+	return 0
+}
+
 parse_args() {
 	while [ "$#" -gt 0 ]; do
 		case $1 in
@@ -310,7 +384,7 @@ check_args() {
 		esac
 	fi
 	if [ -n "$server_port" ]; then
-		if [[ ! "$server_port" =~ ^[0-9]+$ || "$server_port" -gt 65535 ]]; then
+		if [[ ! "$server_port" =~ ^[0-9]+$ || "$server_port" -lt 1 || "$server_port" -gt 65535 ]]; then
 			exiterr "Invalid port. Must be an integer between 1 and 65535."
 		fi
 	fi
@@ -430,8 +504,8 @@ Install options (optional):
   --auto                         auto install OpenVPN using default or custom options
   --listenaddr [IPv4 address]    IPv4 address that OpenVPN should listen on for requests
   --serveraddr [DNS name or IP]  server address, must be a fully qualified domain name (FQDN) or an IPv4 address
-  --proto [TCP or UDP]           protocol for OpenVPN (TCP or UDP, default: UDP)
-  --port [number]                port for OpenVPN (1-65535, default: 1194)
+  --proto [TCP or UDP]           protocol for OpenVPN (TCP or UDP, default: TCP)
+  --port [number]                port for OpenVPN (1-65535, default: 443 for TCP, 1194 for UDP)
   --clientname [client name]     name for the first OpenVPN client (default: client)
   --dns1 [DNS server IP]         primary DNS server for clients (default: Google Public DNS)
   --dns2 [DNS server IP]         secondary DNS server for clients
@@ -576,6 +650,7 @@ check_nat_ip() {
 
 show_config() {
 	if [ "$auto" != 0 ]; then
+		selected_protocol=$(get_selected_protocol)
 		echo
 		if [ -n "$listen_addr" ]; then
 			echo "Listen address: $listen_addr"
@@ -586,12 +661,8 @@ show_config() {
 			printf '%s' "Server IP: "
 			[ -n "$public_ip" ] && printf '%s\n' "$public_ip" || printf '%s\n' "$ip"
 		fi
-		if [ "$server_proto" = "tcp" ]; then
-			proto_text=TCP
-		else
-			proto_text=UDP
-		fi
-		[ -n "$server_port" ] && port_text="$server_port" || port_text=1194
+		proto_text=$(get_protocol_text "$selected_protocol")
+		port_text=$(get_selected_port "$selected_protocol")
 		[ -n "$first_client_name" ] && client_text="$client" || client_text=client
 		if [ -n "$dns1" ] && [ -n "$dns2" ]; then
 			dns_text="$dns1, $dns2"
@@ -617,8 +688,8 @@ select_protocol() {
 	if [ "$auto" = 0 ]; then
 		echo
 		echo "Which protocol should OpenVPN use?"
-		echo "   1) UDP (recommended)"
-		echo "   2) TCP"
+		echo "   1) TCP (recommended)"
+		echo "   2) UDP (faster if UDP is reliable)"
 		read -rp "Protocol [1]: " protocol
 		until [[ -z "$protocol" || "$protocol" =~ ^[12]$ ]]; do
 			echo "$protocol: invalid selection."
@@ -626,29 +697,34 @@ select_protocol() {
 		done
 		case "$protocol" in
 			1|"")
-			protocol=udp
+			protocol=tcp
 			;;
 			2)
-			protocol=tcp
+			protocol=udp
 			;;
 		esac
 	else
-		[ -n "$server_proto" ] && protocol="$server_proto" || protocol=udp
+		protocol=$(get_selected_protocol)
 	fi
 }
 
 select_port() {
+	default_port=$(get_default_port "$protocol")
 	if [ "$auto" = 0 ]; then
-		echo
-		echo "Which port should OpenVPN listen on?"
-		read -rp "Port [1194]: " port
-		until [[ -z "$port" || "$port" =~ ^[0-9]+$ && "$port" -le 65535 ]]; do
-			echo "$port: invalid port."
-			read -rp "Port [1194]: " port
+		while true; do
+			echo
+			echo "Which port should OpenVPN listen on?"
+			read -rp "Port [$default_port]: " port
+			until [[ -z "$port" || "$port" =~ ^[0-9]+$ && "$port" -ge 1 && "$port" -le 65535 ]]; do
+				echo "$port: invalid port."
+				read -rp "Port [$default_port]: " port
+			done
+			[[ -z "$port" ]] && port="$default_port"
+			check_port_available && break
 		done
-		[[ -z "$port" ]] && port=1194
 	else
-		[ -n "$server_port" ] && port="$server_port" || port=1194
+		port=$(get_selected_port "$protocol")
+		check_port_available
 	fi
 }
 
@@ -1054,8 +1130,19 @@ persist-key
 persist-tun
 verb 3
 crl-verify crl.pem" >> "$OVPN_CONF"
-	if [[ "$protocol" = "udp" ]]; then
-		echo "explicit-exit-notify" >> "$OVPN_CONF"
+	if [[ "$protocol" = "tcp" ]]; then
+cat >> "$OVPN_CONF" <<'EOF'
+tcp-nodelay
+tcp-queue-limit 256
+txqueuelen 1000
+EOF
+	else
+cat >> "$OVPN_CONF" <<'EOF'
+fast-io
+mssfix 1360
+replay-window 128 30
+explicit-exit-notify
+EOF
 	fi
 }
 
@@ -1112,10 +1199,17 @@ update_sysctl() {
 	wget -t 3 -T 30 -q -O "$conf_opt" "$conf_url" 2>/dev/null \
 		|| curl -m 30 -fsL "$conf_url" -o "$conf_opt" 2>/dev/null \
 		|| { /bin/rm -f "$conf_opt"; touch "$conf_opt"; }
-	# Enable TCP BBR congestion control if kernel version >= 4.20
+cat >> "$conf_opt" <<'EOF'
+net.core.rmem_max = 67108864
+net.core.wmem_max = 67108864
+net.ipv4.tcp_rmem = 4096 87380 67108864
+net.ipv4.tcp_wmem = 4096 65536 67108864
+net.ipv4.tcp_mtu_probing = 1
+EOF
+	# Enable TCP BBR congestion control when the kernel exposes it.
 	if modprobe -q tcp_bbr \
-		&& printf '%s\n%s' "4.20" "$(uname -r)" | sort -C -V \
-		&& [ -f /proc/sys/net/ipv4/tcp_congestion_control ]; then
+		&& [ -f /proc/sys/net/ipv4/tcp_congestion_control ] \
+		&& grep -qw bbr /proc/sys/net/ipv4/tcp_available_congestion_control 2>/dev/null; then
 cat >> "$conf_opt" <<'EOF'
 net.core.default_qdisc = fq
 net.ipv4.tcp_congestion_control = bbr

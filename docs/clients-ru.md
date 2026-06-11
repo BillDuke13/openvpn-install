@@ -33,8 +33,8 @@ Options:
   --auto                         автоматически установить OpenVPN с параметрами по умолчанию или пользовательскими параметрами
   --listenaddr [IPv4 address]    IPv4-адрес, на котором OpenVPN будет принимать запросы
   --serveraddr [DNS name or IP]  адрес сервера, должен быть полным доменным именем (FQDN) или IPv4-адресом
-  --proto [TCP or UDP]           протокол для OpenVPN (TCP или UDP, по умолчанию: UDP)
-  --port [number]                порт для OpenVPN (1–65535, по умолчанию: 1194)
+  --proto [TCP or UDP]           протокол для OpenVPN (TCP или UDP, по умолчанию: TCP)
+  --port [number]                порт для OpenVPN (1–65535, по умолчанию: 443 для TCP, 1194 для UDP)
   --clientname [client name]     имя первого клиента OpenVPN (по умолчанию: client)
   --dns1 [DNS server IP]         основной DNS-сервер для клиентов (по умолчанию: Google Public DNS)
   --dns2 [DNS server IP]         резервный DNS-сервер для клиентов

@@ -52,7 +52,7 @@ See the script in action (terminal recording).
 > [!TIP]
 > Optionally install [WireGuard](https://github.com/hwdsl2/wireguard-install), [IPsec VPN](https://github.com/hwdsl2/setup-ipsec-vpn) and/or [Headscale](https://github.com/hwdsl2/headscale-install) on the same server.
 
-For servers with an external firewall (e.g. [EC2](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-security-groups.html)/[GCE](https://cloud.google.com/firewall/docs/firewalls)), open UDP port 1194 for the VPN.
+For servers with an external firewall (e.g. [EC2](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-security-groups.html)/[GCE](https://cloud.google.com/firewall/docs/firewalls)), open TCP port 443 for the VPN.
 
 **Option 2:** Interactive install using custom options.
 
@@ -109,7 +109,7 @@ Next, create the custom install command using your inputs. Example:
 sudo bash openvpn.sh <<ANSWERS
 n
 1
-1194
+443
 2
 client
 y
@@ -141,8 +141,8 @@ Install options (optional):
   --auto                         auto install OpenVPN using default or custom options
   --listenaddr [IPv4 address]    IPv4 address that OpenVPN should listen on for requests
   --serveraddr [DNS name or IP]  server address, must be a fully qualified domain name (FQDN) or an IPv4 address
-  --proto [TCP or UDP]           protocol for OpenVPN (TCP or UDP, default: UDP)
-  --port [number]                port for OpenVPN (1-65535, default: 1194)
+  --proto [TCP or UDP]           protocol for OpenVPN (TCP or UDP, default: TCP)
+  --port [number]                port for OpenVPN (1-65535, default: 443 for TCP, 1194 for UDP)
   --clientname [client name]     name for the first OpenVPN client (default: client)
   --dns1 [DNS server IP]         primary DNS server for clients (default: Google Public DNS)
   --dns2 [DNS server IP]         secondary DNS server for clients

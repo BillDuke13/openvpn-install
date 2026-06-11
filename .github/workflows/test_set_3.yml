@@ -33,7 +33,16 @@ jobs:
 
           sudo bash openvpn.sh --auto
 
-          sudo netstat -anpu | grep openvpn
+          sudo grep -q '^proto tcp$' /etc/openvpn/server/server.conf
+          sudo grep -q '^port 443$' /etc/openvpn/server/server.conf
+          sudo grep -q '^tcp-nodelay$' /etc/openvpn/server/server.conf
+          sudo grep -q '^tcp-queue-limit 256$' /etc/openvpn/server/server.conf
+          sudo grep -q '^txqueuelen 1000$' /etc/openvpn/server/server.conf
+          ! sudo grep -q '^fast-io$' /etc/openvpn/server/server.conf
+          ! sudo grep -q '^mssfix 1360$' /etc/openvpn/server/server.conf
+          sudo grep -Eq '^remote [^ ]+ 443$' /etc/openvpn/server/client-common.txt
+          grep -Eq '^remote [^ ]+ 443$' ~/client.ovpn
+          sudo netstat -antp | grep openvpn
           sudo systemctl status openvpn-server@server
           ls -ld ~/client.ovpn
 
@@ -77,6 +86,29 @@ jobs:
           y
           ANSWERS
 
+          sudo netstat -antp | grep openvpn && exit 1
+          rm -f ~/client*.ovpn
+
+          sudo bash openvpn.sh --auto --proto udp
+
+          sudo grep -q '^proto udp$' /etc/openvpn/server/server.conf
+          sudo grep -q '^port 1194$' /etc/openvpn/server/server.conf
+          sudo grep -q '^fast-io$' /etc/openvpn/server/server.conf
+          sudo grep -q '^mssfix 1360$' /etc/openvpn/server/server.conf
+          sudo grep -q '^replay-window 128 30$' /etc/openvpn/server/server.conf
+          sudo grep -q '^explicit-exit-notify$' /etc/openvpn/server/server.conf
+          ! sudo grep -q '^tcp-nodelay$' /etc/openvpn/server/server.conf
+          ! sudo grep -q '^tcp-queue-limit 256$' /etc/openvpn/server/server.conf
+          ! sudo grep -q '^txqueuelen 1000$' /etc/openvpn/server/server.conf
+          sudo grep -Eq '^remote [^ ]+ 1194$' /etc/openvpn/server/client-common.txt
+          grep -Eq '^remote [^ ]+ 1194$' ~/client.ovpn
+          sudo netstat -anpu | grep openvpn
+
+          sudo bash openvpn.sh <<ANSWERS
+          5
+          y
+          ANSWERS
+
           sudo netstat -anpu | grep openvpn && exit 1
           rm -f ~/client*.ovpn
 
@@ -89,7 +121,7 @@ jobs:
 
           ANSWERS
 
-          sudo netstat -anpu | grep openvpn
+          sudo netstat -antp | grep openvpn
           sudo systemctl status openvpn-server@server
           ls -ld ~/client.ovpn
 
@@ -98,7 +130,7 @@ jobs:
           y
           ANSWERS
 
-          sudo netstat -anpu | grep openvpn && exit 1
+          sudo netstat -antp | grep openvpn && exit 1
           rm -f ~/client*.ovpn
 
           sudo bash openvpn.sh <<ANSWERS
@@ -112,8 +144,8 @@ jobs:
 
           ANSWERS
 
-          grep -q 'remote vpn.example.com 1194' /etc/openvpn/server/client-common.txt
-          grep -q 'remote vpn.example.com 1194' ~/client.ovpn
+          sudo grep -q 'remote vpn.example.com 443' /etc/openvpn/server/client-common.txt
+          grep -q 'remote vpn.example.com 443' ~/client.ovpn
 
           sudo bash openvpn.sh <<ANSWERS
           5
