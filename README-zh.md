@@ -110,6 +110,7 @@ sudo bash openvpn.sh <<ANSWERS
 n
 1
 443
+n
 2
 client
 y
@@ -132,6 +133,8 @@ Options:
   --exportclient [client name]   export configuration for an existing client
   --listclients                  list the names of existing clients
   --revokeclient [client name]   revoke an existing client
+  --optimize                     apply high-RTT performance and stability optimizations in-place
+  --diagnose                     run read-only health and cross-Pacific tuning diagnostics
   --uninstall                    remove OpenVPN and delete all configuration
   -y, --yes                      assume "yes" as answer to prompts when revoking a client or removing OpenVPN
   -h, --help                     show this help message and exit
@@ -143,6 +146,8 @@ Install options (optional):
   --serveraddr [DNS name or IP]  server address, must be a fully qualified domain name (FQDN) or an IPv4 address
   --proto [TCP or UDP]           protocol for OpenVPN (TCP or UDP, default: TCP)
   --port [number]                port for OpenVPN (1-65535, default: 443 for TCP, 1194 for UDP)
+  --fallback-proto [TCP or UDP]  optional secondary failover listener protocol (also valid with --optimize)
+  --fallback-port [number]       optional secondary failover listener port (1-65535, requires --fallback-proto)
   --clientname [client name]     name for the first OpenVPN client (default: client)
   --dns1 [DNS server IP]         primary DNS server for clients (default: Google Public DNS)
   --dns2 [DNS server IP]         secondary DNS server for clients
@@ -150,6 +155,43 @@ Install options (optional):
 To customize options, you may also run this script without arguments.
 ```
 </details>
+
+## 跨境高延迟线路调优（中国大陆上海/杭州 ↔ 美国东部）
+
+本脚本内置面向高 RTT（210–280 ms）、晚高峰丢包抖动及国内宽带 PPPoE/5G 低 MTU 场景的性能与稳定性最佳实践：
+
+- **现代加密栈与快速握手**：新装默认采用 ECDSA（`prime256v1`）证书、`dh none`（ECDHE）、`tls-version-min 1.2`（自动协商 TLS 1.3 缩短跨洋握手 RTT），并动态启用 `AES-128-GCM` / `CHACHA20-POLY1305` / `AES-256-GCM` 协商。
+- **自包含高 RTT 内核调优**：移除外部 `sysctl` 下载依赖，按内存自动分级设置缓冲上限（<1 GiB 为 16 MiB，其余 32 MiB），启用 `tcp_slow_start_after_idle = 0`、`tcp_notsent_lowat = 131072`、`tcp_mtu_probing = 1`、CGNAT 友好型保活参数，并自动开启 BBR 与出口网卡即时 `fq` 调度。
+- **内核级 TCP MSS 钳制**：在 `mangle/FORWARD` 对 VPN 子网双向钳制 TCP SYN MSS（IPv4 `1260` / IPv6 `1220`），确保封装包单段通过上海/杭州 PPPoE（1492）和 4G/5G（1420）链路，避免网页转圈或 SSH 卡死。
+- **快速断流自愈与服务加固**：默认 `keepalive 10 45`、客户端 `connect-retry 2 15` / `connect-timeout 15`、TCP `tcp-queue-limit 128` / `txqueuelen 500`、UDP `mssfix 1320` / `replay-window 256 30`，并配置 `systemd` 异常自动重启与防火墙启动依赖。
+
+### 可选双协议 / 多端口自动容灾
+
+在默认 `TCP 443` 之外按需开启第二实例（如 `UDP 1194` 或备用 `TCP 8443`），共享同一套 PKI 与 CRL，并生成包含 `<connection>` 自动故障切换块的 `.ovpn` 配置（兼容 OpenVPN Connect 3.x 的 `Adaptive` / `TCP` / `UDP` 切换模式及 OpenVPN 2.4+）：
+
+```bash
+# 全新安装：TCP 443 主通道 + UDP 1194 备用容灾
+sudo bash openvpn.sh --auto --fallback-proto udp
+
+# 全新安装：TCP 443 主通道 + TCP 8443 备用容灾
+sudo bash openvpn.sh --auto --fallback-proto tcp --fallback-port 8443
+```
+
+启用双实例时，请在云服务器安全组/防火墙同时放行主端口与备用端口。
+
+### 已有服务器原地调优与健康体检
+
+```bash
+# 只读体检：核验 BBR/FQ、高 RTT sysctl、TCPMSS 钳制、端口监听与证书有效期
+sudo bash openvpn.sh --diagnose
+
+# 原地应用调优（保留既有 PKI/DNS，自动备份并在重启异常时回滚）
+sudo bash openvpn.sh --optimize
+
+# 为已有单实例服务器原地升级并追加 UDP 1194 备用通道，随后重新导出客户端配置
+sudo bash openvpn.sh --optimize --fallback-proto udp
+sudo bash openvpn.sh --exportclient client
+```
 
 ## 社区
 

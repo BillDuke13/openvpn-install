@@ -110,6 +110,7 @@ sudo bash openvpn.sh <<ANSWERS
 n
 1
 443
+n
 2
 client
 y
@@ -132,6 +133,8 @@ Options:
   --exportclient [client name]   export configuration for an existing client
   --listclients                  list the names of existing clients
   --revokeclient [client name]   revoke an existing client
+  --optimize                     apply high-RTT performance and stability optimizations in-place
+  --diagnose                     run read-only health and cross-Pacific tuning diagnostics
   --uninstall                    remove OpenVPN and delete all configuration
   -y, --yes                      assume "yes" as answer to prompts when revoking a client or removing OpenVPN
   -h, --help                     show this help message and exit
@@ -143,6 +146,8 @@ Install options (optional):
   --serveraddr [DNS name or IP]  server address, must be a fully qualified domain name (FQDN) or an IPv4 address
   --proto [TCP or UDP]           protocol for OpenVPN (TCP or UDP, default: TCP)
   --port [number]                port for OpenVPN (1-65535, default: 443 for TCP, 1194 for UDP)
+  --fallback-proto [TCP or UDP]  optional secondary failover listener protocol (also valid with --optimize)
+  --fallback-port [number]       optional secondary failover listener port (1-65535, requires --fallback-proto)
   --clientname [client name]     name for the first OpenVPN client (default: client)
   --dns1 [DNS server IP]         primary DNS server for clients (default: Google Public DNS)
   --dns2 [DNS server IP]         secondary DNS server for clients
@@ -150,6 +155,43 @@ Install options (optional):
 To customize options, you may also run this script without arguments.
 ```
 </details>
+
+## High-RTT & Cross-Pacific Tuning (e.g., Mainland China ↔ US East)
+
+This installer includes built-in performance and stability optimizations designed for long-distance, high-latency (200–300 ms RTT), and loss-prone links:
+
+- **Modern Crypto & 1-RTT Handshake:** Fresh installs use ECDSA (`prime256v1`) certificates, `dh none` (ECDHE), `tls-version-min 1.2` (enabling TLS 1.3), and dynamic AEAD negotiation (`AES-128-GCM`, `CHACHA20-POLY1305`, `AES-256-GCM`).
+- **Self-Contained High-RTT Kernel Tuning:** Configures RAM-tiered socket buffers (16 MiB on <1 GiB VPS, 32 MiB otherwise), `tcp_slow_start_after_idle = 0`, `tcp_notsent_lowat = 131072`, `tcp_mtu_probing = 1`, CGNAT-friendly TCP keepalive timers, and enables BBR with immediate egress `fq` qdisc activation.
+- **Kernel TCP MSS Clamping:** Clamps forwarded TCP SYN MSS (`1260` IPv4 / `1220` IPv6) so encapsulated packets fit cleanly in a single frame across PPPoE (`1492`) and 4G/5G (`1420`) links.
+- **Fast Dead-Peer Recovery & Resilience:** Uses `keepalive 10 45`, tuned `connect-retry 2 15` / `connect-timeout 15`, `tcp-queue-limit 128` (TCP) or `mssfix 1320` + `replay-window 256 30` (UDP), and a systemd resilience drop-in (`Restart=on-failure`, `LimitNOFILE=65536`).
+
+### Optional Dual-Protocol / Multi-Port Failover
+
+Run a primary TCP 443 listener alongside a secondary UDP 1194 (or backup TCP 8443) listener sharing the same PKI and CRL, generating a unified `.ovpn` profile with `<connection>` failover blocks compatible with OpenVPN Connect 3.x (`Adaptive` / `TCP` / `UDP` mode) and OpenVPN 2.4+:
+
+```bash
+# Fresh install with TCP 443 primary + UDP 1194 failover
+sudo bash openvpn.sh --auto --fallback-proto udp
+
+# Fresh install with TCP 443 primary + TCP 8443 failover
+sudo bash openvpn.sh --auto --fallback-proto tcp --fallback-port 8443
+```
+
+Open both the primary and fallback ports in your cloud firewall / security group.
+
+### In-Place Upgrade & Diagnostics (Existing Servers)
+
+```bash
+# Audit kernel tuning, BBR/FQ, TCPMSS, ports, certificates, and OpenVPN settings
+sudo bash openvpn.sh --diagnose
+
+# Apply optimizations in-place with automatic backup and rollback on failure
+sudo bash openvpn.sh --optimize
+
+# Upgrade an existing single-instance server and add a UDP 1194 failover listener
+sudo bash openvpn.sh --optimize --fallback-proto udp
+sudo bash openvpn.sh --exportclient client
+```
 
 ## Community
 

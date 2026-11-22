@@ -38,11 +38,16 @@ jobs:
 
           grep -q '^proto tcp$' /etc/openvpn/server/server.conf
           grep -q '^port 443$' /etc/openvpn/server/server.conf
+          grep -q '^dh none$' /etc/openvpn/server/server.conf
+          grep -q '^tls-version-min 1\.2$' /etc/openvpn/server/server.conf
+          grep -q '^keepalive 10 45$' /etc/openvpn/server/server.conf
+          grep -Eq '^(data-ciphers|ncp-ciphers) ' /etc/openvpn/server/server.conf
           grep -q '^tcp-nodelay$' /etc/openvpn/server/server.conf
-          grep -q '^tcp-queue-limit 256$' /etc/openvpn/server/server.conf
-          grep -q '^txqueuelen 1000$' /etc/openvpn/server/server.conf
+          grep -q '^tcp-queue-limit 128$' /etc/openvpn/server/server.conf
+          grep -q '^txqueuelen 500$' /etc/openvpn/server/server.conf
           ! grep -q '^fast-io$' /etc/openvpn/server/server.conf
-          ! grep -q '^mssfix 1360$' /etc/openvpn/server/server.conf
+          ! grep -q '^mssfix ' /etc/openvpn/server/server.conf
           grep -Eq '^remote [^ ]+ 443$' /etc/openvpn/server/client-common.txt
           grep -Eq '^remote [^ ]+ 443$' ~/client.ovpn
+          bash openvpn.sh --diagnose
           ls -ld ~/client.ovpn

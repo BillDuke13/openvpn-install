@@ -35,13 +35,18 @@ jobs:
 
           sudo grep -q '^proto tcp$' /etc/openvpn/server/server.conf
           sudo grep -q '^port 443$' /etc/openvpn/server/server.conf
+          sudo grep -q '^dh none$' /etc/openvpn/server/server.conf
+          sudo grep -q '^tls-version-min 1\.2$' /etc/openvpn/server/server.conf
+          sudo grep -q '^keepalive 10 45$' /etc/openvpn/server/server.conf
+          sudo grep -Eq '^(data-ciphers|ncp-ciphers) ' /etc/openvpn/server/server.conf
           sudo grep -q '^tcp-nodelay$' /etc/openvpn/server/server.conf
-          sudo grep -q '^tcp-queue-limit 256$' /etc/openvpn/server/server.conf
-          sudo grep -q '^txqueuelen 1000$' /etc/openvpn/server/server.conf
+          sudo grep -q '^tcp-queue-limit 128$' /etc/openvpn/server/server.conf
+          sudo grep -q '^txqueuelen 500$' /etc/openvpn/server/server.conf
           ! sudo grep -q '^fast-io$' /etc/openvpn/server/server.conf
-          ! sudo grep -q '^mssfix 1360$' /etc/openvpn/server/server.conf
+          ! sudo grep -q '^mssfix ' /etc/openvpn/server/server.conf
           sudo grep -Eq '^remote [^ ]+ 443$' /etc/openvpn/server/client-common.txt
           grep -Eq '^remote [^ ]+ 443$' ~/client.ovpn
+          sudo bash openvpn.sh --diagnose
           sudo netstat -antp | grep openvpn
           sudo systemctl status openvpn-server@server
           ls -ld ~/client.ovpn
@@ -94,15 +99,21 @@ jobs:
           sudo grep -q '^proto udp$' /etc/openvpn/server/server.conf
           sudo grep -q '^port 1194$' /etc/openvpn/server/server.conf
           sudo grep -q '^fast-io$' /etc/openvpn/server/server.conf
-          sudo grep -q '^mssfix 1360$' /etc/openvpn/server/server.conf
-          sudo grep -q '^replay-window 128 30$' /etc/openvpn/server/server.conf
-          sudo grep -q '^explicit-exit-notify$' /etc/openvpn/server/server.conf
+          sudo grep -q '^mssfix 1320$' /etc/openvpn/server/server.conf
+          sudo grep -q '^replay-window 256 30$' /etc/openvpn/server/server.conf
+          sudo grep -q '^explicit-exit-notify 1$' /etc/openvpn/server/server.conf
           ! sudo grep -q '^tcp-nodelay$' /etc/openvpn/server/server.conf
-          ! sudo grep -q '^tcp-queue-limit 256$' /etc/openvpn/server/server.conf
-          ! sudo grep -q '^txqueuelen 1000$' /etc/openvpn/server/server.conf
+          ! sudo grep -q '^tcp-queue-limit ' /etc/openvpn/server/server.conf
+          ! sudo grep -q '^txqueuelen ' /etc/openvpn/server/server.conf
           sudo grep -Eq '^remote [^ ]+ 1194$' /etc/openvpn/server/client-common.txt
           grep -Eq '^remote [^ ]+ 1194$' ~/client.ovpn
           sudo netstat -anpu | grep openvpn
+
+          sudo bash openvpn.sh --optimize --fallback-proto tcp
+          sudo grep -q '^proto tcp$' /etc/openvpn/server/server-fallback.conf
+          sudo grep -q '^port 443$' /etc/openvpn/server/server-fallback.conf
+          sudo grep -q '^<connection>$' /etc/openvpn/server/client-common.txt
+          sudo bash openvpn.sh --diagnose
 
           sudo bash openvpn.sh <<ANSWERS
           5
@@ -110,9 +121,11 @@ jobs:
           ANSWERS
 
           sudo netstat -anpu | grep openvpn && exit 1
+          sudo netstat -antp | grep openvpn && exit 1
           rm -f ~/client*.ovpn
 
           sudo bash openvpn.sh <<ANSWERS
+
 
 
 
@@ -137,6 +150,7 @@ jobs:
           y
           invalidfqdn
           vpn.example.com
+
 
 
 

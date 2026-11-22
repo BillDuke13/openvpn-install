@@ -110,6 +110,7 @@ sudo bash openvpn.sh <<ANSWERS
 n
 1
 443
+n
 2
 client
 y
@@ -132,6 +133,8 @@ Options:
   --exportclient [client name]   экспортировать конфигурацию для существующего клиента
   --listclients                  показать список существующих клиентов
   --revokeclient [client name]   отозвать существующего клиента
+  --optimize                     применить оптимизации производительности и стабильности для высокого RTT
+  --diagnose                     выполнить диагностику состояния и сетевых параметров
   --uninstall                    удалить OpenVPN и удалить всю конфигурацию
   -y, --yes                      автоматически отвечать "yes" на запросы при отзыве клиента или удалении OpenVPN
   -h, --help                     показать это сообщение справки и выйти
@@ -143,6 +146,8 @@ Options:
   --serveraddr [DNS name or IP]  адрес сервера, должен быть полным доменным именем (FQDN) или IPv4-адресом
   --proto [TCP or UDP]           протокол для OpenVPN (TCP или UDP, по умолчанию: TCP)
   --port [number]                порт для OpenVPN (1–65535, по умолчанию: 443 для TCP, 1194 для UDP)
+  --fallback-proto [TCP or UDP]  протокол резервного экземпляра для автопереключения (доступно и с --optimize)
+  --fallback-port [number]       порт резервного экземпляра (1–65535, требуется --fallback-proto)
   --clientname [client name]     имя первого клиента OpenVPN (по умолчанию: client)
   --dns1 [DNS server IP]         основной DNS-сервер для клиентов (по умолчанию: Google Public DNS)
   --dns2 [DNS server IP]         резервный DNS-сервер для клиентов
