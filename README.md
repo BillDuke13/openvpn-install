@@ -163,7 +163,10 @@ This installer includes built-in performance and stability optimizations designe
 - **Modern Crypto & 1-RTT Handshake:** Fresh installs use ECDSA (`prime256v1`) certificates, `dh none` (ECDHE), `tls-version-min 1.2` (enabling TLS 1.3), and dynamic AEAD negotiation (`AES-128-GCM`, `CHACHA20-POLY1305`, `AES-256-GCM`).
 - **Self-Contained High-RTT Kernel Tuning:** Configures RAM-tiered socket buffers (16 MiB on <1 GiB VPS, 32 MiB otherwise), `tcp_slow_start_after_idle = 0`, `tcp_notsent_lowat = 131072`, `tcp_mtu_probing = 1`, CGNAT-friendly TCP keepalive timers, and enables BBR with immediate egress `fq` qdisc activation.
 - **Kernel TCP MSS Clamping:** Clamps forwarded TCP SYN MSS (`1260` IPv4 / `1220` IPv6) so encapsulated packets fit cleanly in a single frame across PPPoE (`1492`) and 4G/5G (`1420`) links.
-- **Fast Dead-Peer Recovery & Resilience:** Uses `keepalive 10 45`, tuned `connect-retry 2 15` / `connect-timeout 15`, `tcp-queue-limit 128` (TCP) or `mssfix 1320` + `replay-window 256 30` (UDP), and a systemd resilience drop-in (`Restart=on-failure`, `LimitNOFILE=65536`).
+- **Fast Dead-Peer Recovery & Resilience:** Uses `keepalive 10 45`, tuned `connect-retry 2 15` / `connect-timeout 15`, `tcp-queue-limit 128` (TCP) or `mssfix 1320` + `replay-window 256 30` + 1 MiB UDP socket buffers (`sndbuf`/`rcvbuf 1048576`) + client-side UDP `mssfix 1320` / `explicit-exit-notify 1` (UDP), and a systemd resilience drop-in (`Restart=on-failure`, `LimitNOFILE=65536`).
+
+> [!TIP]
+> **OpenWrt / Router Clients:** Keep TCP 443 as primary and UDP 1194 as fallback. For router clients performing LAN NAT across dual-subnet failover (`10.8.0.0/24` ↔ `10.9.0.0/24`), remove `persist-tun` on the router profile so `tun0` rebuilds cleanly on failover, keep `net.netfilter.nf_conntrack_udp_timeout = 30`, set `net.core.{r,w}mem_default = 524288`, and add a WAN hotplug + large-packet (`-s 1200`) tunnel watchdog to recover automatically from ISP UDP blackholes.
 
 ### Optional Dual-Protocol / Multi-Port Failover
 

@@ -112,8 +112,11 @@ grep -q '^port 1194$' /etc/openvpn/server/server-fallback.conf
 grep -q '^server 10\.9\.0\.0 255\.255\.255\.0$' /etc/openvpn/server/server-fallback.conf
 grep -q '^mssfix 1320$' /etc/openvpn/server/server-fallback.conf
 grep -q '^replay-window 256 30$' /etc/openvpn/server/server-fallback.conf
+grep -q '^sndbuf 1048576$' /etc/openvpn/server/server-fallback.conf
+grep -q '^rcvbuf 1048576$' /etc/openvpn/server/server-fallback.conf
 grep -q '^explicit-exit-notify 1$' /etc/openvpn/server/server-fallback.conf
 grep -q '^<connection>$' ~/alice.ovpn
+grep -q '^mssfix 1320$' ~/alice.ovpn
 grep -Eq '^remote [^ ]+ 443$' ~/alice.ovpn
 grep -Eq '^remote [^ ]+ 1194$' ~/alice.ovpn
 iptables -t nat -S POSTROUTING | grep -q '10\.9\.0\.0/24.*MASQUERADE'

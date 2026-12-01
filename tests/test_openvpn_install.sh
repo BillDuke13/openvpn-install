@@ -242,6 +242,8 @@ test_server_config_rendering_versions_and_protocols() {
 	assert_file_contains "$OVPN_FALLBACK_CONF" '^fast-io$' "UDP fast-io"
 	assert_file_contains "$OVPN_FALLBACK_CONF" '^mssfix 1320$' "UDP mssfix 1320"
 	assert_file_contains "$OVPN_FALLBACK_CONF" '^replay-window 256 30$' "UDP replay-window 256 30"
+	assert_file_contains "$OVPN_FALLBACK_CONF" '^sndbuf 1048576$' "UDP 1 MiB sndbuf"
+	assert_file_contains "$OVPN_FALLBACK_CONF" '^rcvbuf 1048576$' "UDP 1 MiB rcvbuf"
 	assert_file_contains "$OVPN_FALLBACK_CONF" '^mute-replay-warnings$' "UDP mute-replay-warnings"
 	assert_file_contains "$OVPN_FALLBACK_CONF" '^explicit-exit-notify 1$' "UDP explicit-exit-notify 1"
 
@@ -283,7 +285,20 @@ test_client_common_single_and_failover() {
 	assert_file_contains "$OVPN_CLIENT_COMMON" '^remote vpn\.example\.com 1194$' "failover secondary remote"
 	assert_file_contains "$OVPN_CLIENT_COMMON" '^proto tcp$' "failover primary tcp"
 	assert_file_contains "$OVPN_CLIENT_COMMON" '^proto udp$' "failover secondary udp"
+	assert_file_contains "$OVPN_CLIENT_COMMON" '^mssfix 1320$' "failover UDP block includes client mssfix 1320"
+	assert_file_contains "$OVPN_CLIENT_COMMON" '^explicit-exit-notify 1$' "failover UDP block includes explicit-exit-notify 1"
+	assert_file_not_contains "$OVPN_CLIENT_COMMON" '^(sndbuf|rcvbuf) ' "mixed TCP+UDP failover omits global sndbuf/rcvbuf"
 	assert_eq "vpn.example.com" "$(extract_client_remote_host "$OVPN_CLIENT_COMMON")" "extract_client_remote_host works with <connection> blocks"
+
+	# Single-endpoint UDP client includes mssfix and 512 KiB UDP socket buffers
+	write_client_common "$OVPN_CLIENT_COMMON" "vpn.example.com" "udp" "1194" "" ""
+	assert_file_contains "$OVPN_CLIENT_COMMON" '^mssfix 1320$' "single UDP client mssfix 1320"
+	assert_file_contains "$OVPN_CLIENT_COMMON" '^sndbuf 524288$' "single UDP client 512 KiB sndbuf"
+	assert_file_contains "$OVPN_CLIENT_COMMON" '^rcvbuf 524288$' "single UDP client 512 KiB rcvbuf"
+	assert_file_contains "$OVPN_CLIENT_COMMON" '^explicit-exit-notify 1$' "single UDP client explicit-exit-notify 1"
+
+	# Re-render failover to verify no global proto/remote precedes <connection>
+	write_client_common "$OVPN_CLIENT_COMMON" "vpn.example.com" "tcp" "443" "udp" "1194"
 
 	# Ensure proto/remote do NOT appear before first <connection>
 	local before_conn

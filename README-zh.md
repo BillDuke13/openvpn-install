@@ -163,7 +163,10 @@ To customize options, you may also run this script without arguments.
 - **现代加密栈与快速握手**：新装默认采用 ECDSA（`prime256v1`）证书、`dh none`（ECDHE）、`tls-version-min 1.2`（自动协商 TLS 1.3 缩短跨洋握手 RTT），并动态启用 `AES-128-GCM` / `CHACHA20-POLY1305` / `AES-256-GCM` 协商。
 - **自包含高 RTT 内核调优**：移除外部 `sysctl` 下载依赖，按内存自动分级设置缓冲上限（<1 GiB 为 16 MiB，其余 32 MiB），启用 `tcp_slow_start_after_idle = 0`、`tcp_notsent_lowat = 131072`、`tcp_mtu_probing = 1`、CGNAT 友好型保活参数，并自动开启 BBR 与出口网卡即时 `fq` 调度。
 - **内核级 TCP MSS 钳制**：在 `mangle/FORWARD` 对 VPN 子网双向钳制 TCP SYN MSS（IPv4 `1260` / IPv6 `1220`），确保封装包单段通过上海/杭州 PPPoE（1492）和 4G/5G（1420）链路，避免网页转圈或 SSH 卡死。
-- **快速断流自愈与服务加固**：默认 `keepalive 10 45`、客户端 `connect-retry 2 15` / `connect-timeout 15`、TCP `tcp-queue-limit 128` / `txqueuelen 500`、UDP `mssfix 1320` / `replay-window 256 30`，并配置 `systemd` 异常自动重启与防火墙启动依赖。
+- **快速断流自愈与服务加固**：默认 `keepalive 10 45`、客户端 `connect-retry 2 15` / `connect-timeout 15`、TCP `tcp-queue-limit 128` / `txqueuelen 500`、UDP `mssfix 1320` / `replay-window 256 30` / 服务端 1 MiB UDP 缓冲（`sndbuf`/`rcvbuf 1048576`）与客户端 UDP `mssfix 1320` / `explicit-exit-notify 1`，并配置 `systemd` 异常自动重启与防火墙启动依赖。
+
+> [!TIP]
+> **OpenWrt 路由器客户端最佳实践**：建议保持 TCP 443 主用、UDP 1194 备用。路由器作为 LAN 出口做 NAT 时，在双子网容灾切换（`10.8.0.0/24` ↔ `10.9.0.0/24`）下建议移除路由器侧 `.ovpn` 中的 `persist-tun` 以避免旧 NAT 连接落入黑洞，同时将 `nf_conntrack_udp_timeout` 设为 `30`、`net.core.{r,w}mem_default` 设为 `524288`，并配合 `wan` hotplug 与 1200 字节大包隧道看门狗防范运营商 UDP 假死。
 
 ### 可选双协议 / 多端口自动容灾
 

@@ -1752,10 +1752,13 @@ tcp-queue-limit 128
 txqueuelen 500
 EOF
 	else
+		# Linux does not auto-tune UDP socket buffers; allocate 1 MiB for high-RTT bursts
 cat >> "$target_conf" <<'EOF'
 fast-io
 mssfix 1320
 replay-window 256 30
+sndbuf 1048576
+rcvbuf 1048576
 mute-replay-warnings
 explicit-exit-notify 1
 EOF
@@ -2013,14 +2016,22 @@ persist-tun
 remote-cert-tls server
 tls-version-min 1.2
 auth SHA256
-ignore-unknown-option block-outside-dns block-ipv6 data-ciphers connect-retry connect-timeout hand-window
+ignore-unknown-option block-outside-dns block-ipv6 data-ciphers connect-retry connect-timeout hand-window mssfix explicit-exit-notify sndbuf rcvbuf
 data-ciphers $client_ciphers
 connect-retry 2 15
 connect-timeout 15
 hand-window 60
 mute-replay-warnings
-verb 3
 EOF
+		if [ "$prim_proto" = "udp" ]; then
+cat >> "$target_file" <<'EOF'
+mssfix 1320
+explicit-exit-notify 1
+sndbuf 524288
+rcvbuf 524288
+EOF
+		fi
+		echo "verb 3" >> "$target_file"
 	else
 cat > "$target_file" <<EOF
 client
@@ -2032,7 +2043,7 @@ persist-tun
 remote-cert-tls server
 tls-version-min 1.2
 auth SHA256
-ignore-unknown-option block-outside-dns block-ipv6 data-ciphers connect-retry connect-timeout hand-window
+ignore-unknown-option block-outside-dns block-ipv6 data-ciphers connect-retry connect-timeout hand-window mssfix explicit-exit-notify
 data-ciphers $client_ciphers
 hand-window 60
 mute-replay-warnings
@@ -2043,6 +2054,14 @@ proto $prim_proto
 remote $remote_host $prim_port
 connect-retry 2 15
 connect-timeout 15
+EOF
+		if [ "$prim_proto" = "udp" ]; then
+cat >> "$target_file" <<'EOF'
+mssfix 1320
+explicit-exit-notify 1
+EOF
+		fi
+cat >> "$target_file" <<EOF
 </connection>
 
 <connection>
@@ -2050,8 +2069,14 @@ proto $fb_proto
 remote $remote_host $fb_port
 connect-retry 2 15
 connect-timeout 15
-</connection>
 EOF
+		if [ "$fb_proto" = "udp" ]; then
+cat >> "$target_file" <<'EOF'
+mssfix 1320
+explicit-exit-notify 1
+EOF
+		fi
+		echo "</connection>" >> "$target_file"
 	fi
 }
 
@@ -2694,10 +2719,12 @@ diagnose_server_conf() {
 	elif [ "$c_proto" = "udp" ]; then
 		if grep -Eq '^fast-io$' "$conf_file" \
 			&& grep -Eq '^mssfix 1320$' "$conf_file" \
-			&& grep -Eq '^replay-window 256 30$' "$conf_file"; then
-			diag_pass "$label: UDP cross-Pacific tuning active (fast-io, mssfix 1320, replay-window 256 30)"
+			&& grep -Eq '^replay-window 256 30$' "$conf_file" \
+			&& grep -Eq '^sndbuf 1048576$' "$conf_file" \
+			&& grep -Eq '^rcvbuf 1048576$' "$conf_file"; then
+			diag_pass "$label: UDP cross-Pacific tuning active (fast-io, mssfix 1320, replay-window 256 30, 1 MiB socket buffers)"
 		else
-			diag_warn "$label: UDP mssfix/replay-window parameters differ from cross-Pacific baseline"
+			diag_warn "$label: UDP mssfix/replay-window/buffer parameters differ from cross-Pacific baseline"
 		fi
 	fi
 	if is_systemd_running; then
