@@ -40,8 +40,8 @@ jobs:
           sudo grep -q '^keepalive 10 45$' /etc/openvpn/server/server.conf
           sudo grep -Eq '^(data-ciphers|ncp-ciphers) ' /etc/openvpn/server/server.conf
           sudo grep -q '^tcp-nodelay$' /etc/openvpn/server/server.conf
-          sudo grep -q '^tcp-queue-limit 128$' /etc/openvpn/server/server.conf
-          sudo grep -q '^txqueuelen 500$' /etc/openvpn/server/server.conf
+          sudo grep -q '^tcp-queue-limit 256$' /etc/openvpn/server/server.conf
+          sudo grep -q '^txqueuelen 1000$' /etc/openvpn/server/server.conf
           ! sudo grep -q '^fast-io$' /etc/openvpn/server/server.conf
           ! sudo grep -q '^mssfix ' /etc/openvpn/server/server.conf
           sudo grep -Eq '^remote [^ ]+ 443$' /etc/openvpn/server/client-common.txt

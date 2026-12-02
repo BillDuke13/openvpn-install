@@ -205,7 +205,7 @@ test_ram_tiered_sysctl_generation() {
 	OVPN_MEM_TOTAL_KB=2097152 write_sysctl_optimize_conf "$sysctl_out" "1" "fq"
 	assert_file_contains "$sysctl_out" '^net\.core\.rmem_max = 33554432$' "32 MiB rmem_max written"
 	assert_file_contains "$sysctl_out" '^net\.ipv4\.tcp_slow_start_after_idle = 0$' "slow_start_after_idle disabled"
-	assert_file_contains "$sysctl_out" '^net\.ipv4\.tcp_notsent_lowat = 131072$' "tcp_notsent_lowat configured"
+	assert_file_contains "$sysctl_out" '^net\.ipv4\.tcp_notsent_lowat = 262144$' "tcp_notsent_lowat configured"
 	assert_file_contains "$sysctl_out" '^net\.ipv4\.tcp_mtu_probing = 1$' "tcp_mtu_probing enabled"
 	assert_file_contains "$sysctl_out" '^net\.ipv4\.tcp_keepalive_time = 60$' "tcp_keepalive_time tuned for CGNAT"
 	assert_file_contains "$sysctl_out" '^net\.core\.default_qdisc = fq$' "fq qdisc written when bbr enabled"
@@ -229,8 +229,8 @@ test_server_config_rendering_versions_and_protocols() {
 	assert_file_contains "$OVPN_CONF" '^keepalive 10 45$' "45s dead-peer recovery keepalive"
 	assert_file_contains "$OVPN_CONF" '^data-ciphers AES-128-GCM:CHACHA20-POLY1305:AES-256-GCM$' "OpenVPN 2.6 data-ciphers with ChaCha20"
 	assert_file_contains "$OVPN_CONF" '^tcp-nodelay$' "TCP nodelay"
-	assert_file_contains "$OVPN_CONF" '^tcp-queue-limit 128$' "TCP queue limit 128"
-	assert_file_contains "$OVPN_CONF" '^txqueuelen 500$' "TCP txqueuelen 500"
+	assert_file_contains "$OVPN_CONF" '^tcp-queue-limit 256$' "TCP queue limit 256"
+	assert_file_contains "$OVPN_CONF" '^txqueuelen 1000$' "TCP txqueuelen 1000"
 	assert_file_not_contains "$OVPN_CONF" '^fast-io$' "no fast-io on TCP"
 	assert_file_not_contains "$OVPN_CONF" '^mssfix ' "no mssfix on TCP"
 
@@ -242,6 +242,7 @@ test_server_config_rendering_versions_and_protocols() {
 	assert_file_contains "$OVPN_FALLBACK_CONF" '^fast-io$' "UDP fast-io"
 	assert_file_contains "$OVPN_FALLBACK_CONF" '^mssfix 1320$' "UDP mssfix 1320"
 	assert_file_contains "$OVPN_FALLBACK_CONF" '^replay-window 256 30$' "UDP replay-window 256 30"
+	assert_file_contains "$OVPN_FALLBACK_CONF" '^txqueuelen 1000$' "UDP txqueuelen 1000"
 	assert_file_contains "$OVPN_FALLBACK_CONF" '^sndbuf 1048576$' "UDP 1 MiB sndbuf"
 	assert_file_contains "$OVPN_FALLBACK_CONF" '^rcvbuf 1048576$' "UDP 1 MiB rcvbuf"
 	assert_file_contains "$OVPN_FALLBACK_CONF" '^mute-replay-warnings$' "UDP mute-replay-warnings"
@@ -426,6 +427,11 @@ test_qdisc_and_port_and_iptables_helpers() {
 	assert_rc 1 "$rc" "flag mq with pfifo_fast children as non-fq"
 
 	assert_eq "fq" "$(check_qdisc_output_ok 'qdisc fq 0: root refcnt 2')" "detect direct fq root qdisc"
+	assert_eq "fq" "$(check_qdisc_output_ok 'qdisc fq 8001: root refcnt 2 limit 10000p flow_limit 2000p buckets 1024')" "accept fq root qdisc with flow_limit 2000p"
+
+	rc=0
+	check_qdisc_output_ok 'qdisc fq 8001: root refcnt 2 limit 10000p flow_limit 100p buckets 1024' >/dev/null || rc=$?
+	assert_rc 1 "$rc" "flag fq root qdisc with default flow_limit 100p"
 
 	# Verify append_iptables_instance_unit_rules emits bounded tcpmss set-mss rules
 	local unit_file="$TMP_ROOT/test-iptables.service"

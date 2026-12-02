@@ -38,8 +38,8 @@ grep -q '^tls-version-min 1\.2$' /etc/openvpn/server/server.conf
 grep -q '^keepalive 10 45$' /etc/openvpn/server/server.conf
 grep -q '^data-ciphers AES-128-GCM:CHACHA20-POLY1305:AES-256-GCM$' /etc/openvpn/server/server.conf
 grep -q '^tcp-nodelay$' /etc/openvpn/server/server.conf
-grep -q '^tcp-queue-limit 128$' /etc/openvpn/server/server.conf
-grep -q '^txqueuelen 500$' /etc/openvpn/server/server.conf
+grep -q '^tcp-queue-limit 256$' /etc/openvpn/server/server.conf
+grep -q '^txqueuelen 1000$' /etc/openvpn/server/server.conf
 ! grep -q '^fast-io$' /etc/openvpn/server/server.conf
 ! grep -q '^mssfix ' /etc/openvpn/server/server.conf
 test ! -e /etc/openvpn/server/dh.pem
@@ -58,7 +58,7 @@ grep -Eq '^remote [^ ]+ 443$' ~/client.ovpn
 
 # Verify self-contained sysctl and systemd resilience drop-in
 grep -q '^net\.ipv4\.tcp_slow_start_after_idle = 0$' /etc/sysctl.d/99-openvpn-optimize.conf
-grep -q '^net\.ipv4\.tcp_notsent_lowat = 131072$' /etc/sysctl.d/99-openvpn-optimize.conf
+grep -q '^net\.ipv4\.tcp_notsent_lowat = 262144$' /etc/sysctl.d/99-openvpn-optimize.conf
 grep -q '^Restart=on-failure$' /etc/systemd/system/openvpn-server@server.service.d/99-openvpn-resilience.conf
 grep -q '^LimitNOFILE=65536$' /etc/systemd/system/openvpn-server@server.service.d/99-openvpn-resilience.conf
 
@@ -199,11 +199,12 @@ bash ./openvpn.sh --optimize --fallback-proto udp
 
 ls -d /etc/openvpn/server/.optimize-backup-* >/dev/null
 grep -q '^keepalive 10 45$' /etc/openvpn/server/server.conf
-grep -q '^tcp-queue-limit 128$' /etc/openvpn/server/server.conf
-grep -q '^txqueuelen 500$' /etc/openvpn/server/server.conf
+grep -q '^tcp-queue-limit 256$' /etc/openvpn/server/server.conf
+grep -q '^txqueuelen 1000$' /etc/openvpn/server/server.conf
 grep -q '^push "dhcp-option DNS 1\.1\.1\.1"$' /etc/openvpn/server/server.conf
 grep -q '^push "dhcp-option DNS 1\.0\.0\.1"$' /etc/openvpn/server/server.conf
 grep -q '^proto udp$' /etc/openvpn/server/server-fallback.conf
+grep -q '^txqueuelen 1000$' /etc/openvpn/server/server-fallback.conf
 grep -q '^push "dhcp-option DNS 1\.1\.1\.1"$' /etc/openvpn/server/server-fallback.conf
 grep -q '^<connection>$' /etc/openvpn/server/client-common.txt
 grep -q '^remote east\.example\.com 443$' /etc/openvpn/server/client-common.txt

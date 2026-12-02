@@ -1049,6 +1049,7 @@ Wants=network-online.target
 Restart=on-failure
 RestartSec=3s
 LimitNOFILE=65536
+ExecStartPre=-/bin/sh -c 'iface=$$(ip -4 route show default 2>/dev/null | awk "/default/ {for(i=1;i<=NF;i++) if(\$$i==\"dev\") {print \$$(i+1); exit}}"); [ -n "$$iface" ] && [ "$$(tc qdisc show dev "$$iface" 2>/dev/null | awk "NR==1 {print \$$2}")" = "fq" ] && tc qdisc replace dev "$$iface" root fq flow_limit 2000 || true'
 EOF
 	# Disable LimitNPROC inside containers to avoid systemd cgroup conflicts
 	if systemd-detect-virt -cq 2>/dev/null; then
@@ -1748,8 +1749,8 @@ EOF
 	if [[ "$inst_proto" = "tcp" ]]; then
 cat >> "$target_conf" <<'EOF'
 tcp-nodelay
-tcp-queue-limit 128
-txqueuelen 500
+tcp-queue-limit 256
+txqueuelen 1000
 EOF
 	else
 		# Linux does not auto-tune UDP socket buffers; allocate 1 MiB for high-RTT bursts
@@ -1757,6 +1758,7 @@ cat >> "$target_conf" <<'EOF'
 fast-io
 mssfix 1320
 replay-window 256 30
+txqueuelen 1000
 sndbuf 1048576
 rcvbuf 1048576
 mute-replay-warnings
@@ -1853,10 +1855,14 @@ apply_egress_qdisc() {
 		return 0
 	fi
 	current_qdisc=$(tc qdisc show dev "$default_iface" 2>/dev/null | awk 'NR==1 {print $2}')
-	# Preserve multi-queue (mq) scaling on cloud NICs; replacing root mq re-attaches default_qdisc to all TX queues
+	# Preserve multi-queue (mq) scaling on cloud NICs; on single-queue fq raise flow_limit
+	# from default 100p to 2000p so single-flow high-BDP VPN bursts do not trigger flows_plimit drops.
 	if [ "$current_qdisc" = "mq" ] \
 		&& [ "$(sysctl -n net.core.default_qdisc 2>/dev/null || true)" = "$target_qdisc" ]; then
 		tc qdisc replace dev "$default_iface" root mq 2>/dev/null || true
+	elif [ "$target_qdisc" = "fq" ]; then
+		tc qdisc replace dev "$default_iface" root fq flow_limit 2000 2>/dev/null \
+			|| tc qdisc replace dev "$default_iface" root fq 2>/dev/null || true
 	else
 		tc qdisc replace dev "$default_iface" root "$target_qdisc" 2>/dev/null || true
 	fi
@@ -1884,7 +1890,7 @@ net.ipv4.tcp_timestamps = 1
 net.ipv4.tcp_sack = 1
 net.ipv4.tcp_mtu_probing = 1
 net.ipv4.tcp_slow_start_after_idle = 0
-net.ipv4.tcp_notsent_lowat = 131072
+net.ipv4.tcp_notsent_lowat = 262144
 net.ipv4.tcp_fastopen = 3
 net.ipv4.tcp_keepalive_time = 60
 net.ipv4.tcp_keepalive_intvl = 15
@@ -2710,9 +2716,9 @@ diagnose_server_conf() {
 	fi
 	if [ "$c_proto" = "tcp" ]; then
 		if grep -Eq '^tcp-nodelay$' "$conf_file" \
-			&& grep -Eq '^tcp-queue-limit 128$' "$conf_file" \
-			&& grep -Eq '^txqueuelen 500$' "$conf_file"; then
-			diag_pass "$label: TCP cross-Pacific tuning active (tcp-nodelay, queue-limit 128, txqueuelen 500)"
+			&& grep -Eq '^tcp-queue-limit 256$' "$conf_file" \
+			&& grep -Eq '^txqueuelen 1000$' "$conf_file"; then
+			diag_pass "$label: TCP cross-Pacific tuning active (tcp-nodelay, queue-limit 256, txqueuelen 1000)"
 		else
 			diag_warn "$label: TCP queue/nodelay parameters differ from cross-Pacific baseline"
 		fi
@@ -2720,11 +2726,12 @@ diagnose_server_conf() {
 		if grep -Eq '^fast-io$' "$conf_file" \
 			&& grep -Eq '^mssfix 1320$' "$conf_file" \
 			&& grep -Eq '^replay-window 256 30$' "$conf_file" \
+			&& grep -Eq '^txqueuelen 1000$' "$conf_file" \
 			&& grep -Eq '^sndbuf 1048576$' "$conf_file" \
 			&& grep -Eq '^rcvbuf 1048576$' "$conf_file"; then
-			diag_pass "$label: UDP cross-Pacific tuning active (fast-io, mssfix 1320, replay-window 256 30, 1 MiB socket buffers)"
+			diag_pass "$label: UDP cross-Pacific tuning active (fast-io, mssfix 1320, replay-window 256 30, txqueuelen 1000, 1 MiB socket buffers)"
 		else
-			diag_warn "$label: UDP mssfix/replay-window/buffer parameters differ from cross-Pacific baseline"
+			diag_warn "$label: UDP mssfix/replay-window/queue/buffer parameters differ from cross-Pacific baseline"
 		fi
 	fi
 	if is_systemd_running; then
@@ -2741,10 +2748,20 @@ diagnose_server_conf() {
 check_qdisc_output_ok() {
 	local qdisc_out="$1"
 	local root_qdisc
+	local flow_limit_val
 	local bad_child
 
 	root_qdisc=$(awk 'NR==1 {print $2}' <<< "$qdisc_out")
-	if [ "$root_qdisc" = "fq" ] || [ "$root_qdisc" = "fq_codel" ]; then
+	if [ "$root_qdisc" = "fq" ]; then
+		flow_limit_val=$(awk 'NR==1 {for (i=1; i<NF; i++) if ($i == "flow_limit") {gsub(/p$/, "", $(i+1)); print $(i+1); exit}}' <<< "$qdisc_out")
+		if [[ "$flow_limit_val" =~ ^[0-9]+$ ]] && [ "$flow_limit_val" -lt 1000 ]; then
+			echo "fq (flow_limit ${flow_limit_val}p < 1000p)"
+			return 1
+		fi
+		echo "fq"
+		return 0
+	fi
+	if [ "$root_qdisc" = "fq_codel" ]; then
 		echo "$root_qdisc"
 		return 0
 	fi
@@ -2794,7 +2811,7 @@ diagnose_sysctl() {
 			if qdisc_summary=$(check_qdisc_output_ok "$qdisc_out"); then
 				diag_pass "Egress NIC ($default_iface): active qdisc = $qdisc_summary"
 			else
-				diag_warn "Egress NIC ($default_iface): active qdisc is '$qdisc_summary' (fq recommended)"
+				diag_warn "Egress NIC ($default_iface): active qdisc is '$qdisc_summary' (fq with flow_limit >= 1000 recommended)"
 			fi
 		fi
 	fi
@@ -2807,10 +2824,10 @@ diagnose_sysctl() {
 	fi
 
 	val=$(sysctl -n net.ipv4.tcp_notsent_lowat 2>/dev/null || echo "")
-	if [[ "$val" =~ ^[0-9]+$ ]] && [ "$val" -gt 0 ] && [ "$val" -le 262144 ]; then
+	if [[ "$val" =~ ^[0-9]+$ ]] && [ "$val" -gt 0 ] && [ "$val" -le 524288 ]; then
 		diag_pass "Kernel: tcp_notsent_lowat = $val (limits TCP-over-TCP bufferbloat)"
 	else
-		diag_warn "Kernel: tcp_notsent_lowat is '${val:-unknown}' (131072 recommended)"
+		diag_warn "Kernel: tcp_notsent_lowat is '${val:-unknown}' (262144 recommended)"
 	fi
 
 	val=$(sysctl -n net.ipv4.tcp_mtu_probing 2>/dev/null || echo "")
